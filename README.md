@@ -15,27 +15,33 @@ This project investigates **task-specialized routing**, **AST-aware hybrid RAG**
 
 # System Architecture
 
-'''text
+## System Architecture
+
+```text
 +-------------------------------------------------------------------+
-|                   Desktop Command Center (Tauri v2)               |
-|   [Execution Mode: Tactical]  <--->  [Synthesis Mode: Research]   |
-|   - Chat & HITL Approval UI   - Telemetry Dashboard   - Task DAG  |
+| Desktop Command Center (Tauri v2)                                 |
+| [Execution Mode: Tactical] <---> [Synthesis Mode: Research]       |
+| - Chat & HITL Approval UI - Telemetry Dashboard - Task DAG        |
 +---------------------------------+---------------------------------+
                                   | IPC / WebSockets / REST
-+---------------------------------v---------------------------------+
-|                 Orchestration Engine (Python / FastAPI)           |
-|  +-----------------------+  +----------------------------------+  |
-|  |   Persona & Model     |  |      MCP Tool & Safety Gate      |  |
-|  |   Router (Cloud/Local)|  |  (Allowlist + User Confirmation) |  |
-|  +-----------------------+  +----------------------------------+  |
-+--------------+----------------------------------+-----------------+
-               |                                  |
-+--------------v--------------+    +--------------v-----------------+
-|   Hybrid Memory & Indexer   |    |    OS Telemetry & Event Bus    |
-|  - SQLite (State & Logs)    |    |  - psutil / GPUtil Stream      |
-|  - Embedded Vector Index    |    |  - Process & Workspace Hooks   |
-+-----------------------------+    +--------------------------------+
-'''
+                                  v
++-------------------------------------------------------------------+
+| Orchestration Engine (Python / FastAPI)                           |
+| +-------------------------------+ +-----------------------------+ |
+| | Persona & Model               | | MCP Tool & Safety Gate      | |
+| | Router (Cloud/Local)          | | (Allowlist + Confirmation)  | |
+| +-------------------------------+ +-----------------------------+ |
++----------------+---------------------------------+----------------+
+                 |                                 |
+                 v                                 v
++---------------------------------+ +-------------------------------+
+| Hybrid Memory & Indexer         | | OS Telemetry & Event Bus      |
+| - SQLite (State & Logs)         | | - psutil / GPUtil Stream      |
+| - Embedded Vector Index         | | - Process & Workspace Hooks   |
++---------------------------------+ +-------------------------------+
+```
+
+---
 
 --
 
@@ -62,9 +68,9 @@ This project investigates **task-specialized routing**, **AST-aware hybrid RAG**
 
 # Quickstart
 **Prerequisites:**
-- ** Python 3.11+ **
-- ** Node.js 20+ & Rust toolchain (for Tauri v2) **
-- ** API key for OpenAI / Anthropic / Gemini (or local Ollama endpoint) **
+- **Python 3.11+**
+- **Node.js 20+ & Rust toolchain (for Tauri v2)**
+- **API key for OpenAI / Anthropic / Gemini (or local Ollama endpoint)**
 
 **Installation & Local Run**
 ```bash
@@ -88,10 +94,10 @@ npm run tauri dev
 --
 
 # Roadmap & Open Research Questions
-- [] Phase 1 - Core Telemetry & Routing: FastAPI sidecar, WebSocket hardware streaming, dual-mode prompt router.
-- [] Phase 2 - Hybrid RAG & MCP Sandboxing: AST-aware code chunking, .ignoreparser, HITL shell execution gates.
-- [] Phase 3 - Event-Driven OS Hooks: Process-triggered workspace restoration and automated daily engineering summaries.
--[] Phase 4 - Edge Quantization & Hardware Offload: Evaluation 4-bit quantized local models (llama.cpp) and low-power peripheral telemetry interfaceds.
+- [x] Phase 1 - Core Telemetry & Routing: FastAPI sidecar, WebSocket hardware streaming, dual-mode prompt router.
+- [ ] Phase 2 - Hybrid RAG & MCP Sandboxing: AST-aware code chunking, .ignoreparser, HITL shell execution gates.
+- [ ] Phase 3 - Event-Driven OS Hooks: Process-triggered workspace restoration and automated daily engineering summaries.
+- [ ] Phase 4 - Edge Quantization & Hardware Offload: Evaluation 4-bit quantized local models (llama.cpp) and low-power peripheral telemetry interfaceds.
 
 **Open Questions Under Investigation**
 ** 1. How does retrieval precision degrade as local project repositories scale past 100K LOC without reranking?**
