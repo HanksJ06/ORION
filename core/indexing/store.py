@@ -7,7 +7,7 @@ from pathlib import Path
 
 import sqlite_vec
 
-from core.indexing.hasher import get_file_stat, hash_chunk_blake3, hash_file_blake3
+from core.indexing.hasher import hash_chunk_blake3, hash_file_blake3
 from core.indexing.ignore_parser import IgnoreFilter
 
 
