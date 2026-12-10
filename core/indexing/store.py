@@ -1,3 +1,4 @@
+import os
 import sqlite3
 import struct
 from collections.abc import Callable, Sequence
@@ -96,6 +97,24 @@ class IncrementalIndexStore:
                 """
             )
 
+    def _iter_files_fast(self, root_dir: Path, ignore_filter: IgnoreFilter):
+        """Yield (rel_path, Path, mtime_ns, size_bytes) using a single os.scandir stat per entry."""
+        root_resolved = root_dir.resolve()
+        stack = [root_resolved]
+        while stack:
+            current_dir = stack.pop()
+            with os.scandir(current_dir) as entries:
+                for entry in entries:
+                    entry_path = Path(entry.path)
+                    if ignore_filter.is_ignored(entry_path):
+                        continue
+                    if entry.is_dir(follow_symlinks=False):
+                        stack.append(entry_path)
+                    elif entry.is_file(follow_symlinks=False):
+                        st = entry.stat(follow_symlinks=False)
+                        rel_path = entry_path.relative_to(root_resolved).as_posix()
+                        yield rel_path, entry_path, st.st_mtime_ns, st.st_size
+    
     def index_repository(
             self,
             root_dir: Path,
@@ -104,32 +123,31 @@ class IncrementalIndexStore:
         stats = IndexStats()
         ignore_filter = IgnoreFilter(root_dir)
         seen_paths: set[str] = set()
+        existing_meta = {
+            row["rel_path"]: (row["mtime_ns"], row["size_bytes"], row["file_hash"])
+            for row in self.conn.execute(
+                "SELECT rel_path, mtime_ns, size_bytes, file_hash FROM indexed_files"
+            )
+        }
 
-        for file_path in sorted(root_dir.rglob("*")):
-            if not file_path.is_file() or ignore_filter.is_ignored(file_path):
-                continue
-
-            fstat = get_file_stat(file_path, root_dir)
-            seen_paths.add(fstat.rel_path)
+        for rel_path, file_path, mtime_ns, size_bytes in self._iter_files_fast(root_dir, ignore_filter):
+            seen_paths.add(rel_path)
             stats.files_scanned += 1
 
-            row = self.conn.execute(
-                "SELECT mtime_ns, size_bytes, file_hash FROM indexed_files WHERE rel_path = ?",
-                (fstat.rel_path,),
-            ).fetchone()
+            meta = existing_meta.get(rel_path)
 
             # Tier 1: Fast metadata check (mtime + byte size)
-            if row and row["mtime_ns"] == fstat.mtime_ns and row["size_bytes"] == fstat.size_bytes:
+            if meta is not None and meta[0] == mtime_ns and meta[1] == size_bytes:
                 stats.files_skipped_fast += 1
                 continue
 
             # Tier 2: Cryptographic BLAKE3 file hash verification
             new_file_hash = hash_file_blake3(file_path)
-            if row and row["file_hash"] == new_file_hash:
+            if meta is not None and meta[2] == new_file_hash:
                 with self.conn:
                     self.conn.execute(
                         "UPDATE indexed_files SET mtime_ns = ?, size_bytes = ? WHERE rel_path = ?",
-                        (fstat.mtime_ns, fstat.size_bytes, fstat.rel_path),
+                        (mtime_ns, size_bytes, rel_path),
                     )
                 stats.files_skipped_hash += 1
                 continue
@@ -138,9 +156,9 @@ class IncrementalIndexStore:
             source_text = file_path.read_text(encoding="utf-8", errors="ignore")
             chunks = chunker_fn(file_path, source_text)
             self._upsert_file_chunks(
-                fstat.rel_path,
-                fstat.mtime_ns,
-                fstat.size_bytes,
+                rel_path,
+                mtime_ns,
+                size_bytes,
                 new_file_hash,
                 chunks,
                 stats,
@@ -155,6 +173,7 @@ class IncrementalIndexStore:
                     "DELETE FROM indexed_files WHERE rel_path = ?",
                     [(path,) for path in deleted_paths],
                 )
+
         return stats
 
     def _upsert_file_chunks(
